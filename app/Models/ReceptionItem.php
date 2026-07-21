@@ -10,7 +10,7 @@ class ReceptionItem extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['reception_id', 'order_item_id', 'cartons_received'];
+    protected $fillable = ['id', 'reception_id', 'order_item_id', 'cartons_received'];
 
     protected $casts = ['cartons_received' => 'integer'];
 

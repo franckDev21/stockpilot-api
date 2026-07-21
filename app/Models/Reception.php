@@ -12,7 +12,7 @@ class Reception extends Model
 {
     use HasUuids, SoftDeletes;
 
-    protected $fillable = ['order_id', 'warehouse_id', 'reception_date', 'notes'];
+    protected $fillable = ['id', 'order_id', 'warehouse_id', 'reception_date', 'notes'];
 
     protected $casts = ['reception_date' => 'date:Y-m-d'];
 

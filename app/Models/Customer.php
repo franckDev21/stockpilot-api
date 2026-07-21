@@ -11,6 +11,6 @@ class Customer extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'name', 'phone', 'email', 'whatsapp', 'address', 'type', 'notes',
+        'id', 'name', 'phone', 'email', 'whatsapp', 'address', 'type', 'notes',
     ];
 }

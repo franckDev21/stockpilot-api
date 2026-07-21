@@ -12,7 +12,7 @@ class CartonSizeComposition extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['order_item_id', 'size', 'pairs_count'];
+    protected $fillable = ['id', 'order_item_id', 'size', 'pairs_count'];
 
     protected $casts = ['pairs_count' => 'integer'];
 

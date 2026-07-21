@@ -12,7 +12,7 @@ class Warehouse extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'name', 'type', 'address', 'is_default',
+        'id', 'name', 'type', 'address', 'is_default',
     ];
 
     protected $casts = [

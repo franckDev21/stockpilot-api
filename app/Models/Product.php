@@ -12,7 +12,7 @@ class Product extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'reference', 'name', 'brand', 'category', 'description',
+        'id', 'reference', 'name', 'brand', 'category', 'description',
         'image_data', 'pairs_per_carton', 'alert_threshold', 'selling_price_per_carton',
     ];
 

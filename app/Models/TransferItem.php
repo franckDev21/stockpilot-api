@@ -10,7 +10,7 @@ class TransferItem extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['transfer_id', 'product_id', 'size', 'pairs_count'];
+    protected $fillable = ['id', 'transfer_id', 'product_id', 'size', 'pairs_count'];
 
     protected $casts = ['pairs_count' => 'integer'];
 

@@ -12,7 +12,7 @@ class Transfer extends Model
 {
     use HasUuids, SoftDeletes;
 
-    protected $fillable = ['from_warehouse_id', 'to_warehouse_id', 'transfer_date', 'notes'];
+    protected $fillable = ['id', 'from_warehouse_id', 'to_warehouse_id', 'transfer_date', 'notes'];
 
     protected $casts = ['transfer_date' => 'date:Y-m-d'];
 

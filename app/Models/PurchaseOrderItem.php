@@ -12,7 +12,7 @@ class PurchaseOrderItem extends Model
     use HasUuids;
 
     protected $fillable = [
-        'order_id', 'product_id', 'cartons_ordered', 'pairs_per_carton',
+        'id', 'order_id', 'product_id', 'cartons_ordered', 'pairs_per_carton',
         'unit_cost_per_carton_fcfa', 'notes',
     ];
 

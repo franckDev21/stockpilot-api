@@ -24,11 +24,13 @@ class TransferController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
+            'id' => 'nullable|uuid',
             'from_warehouse_id' => 'required|uuid|exists:warehouses,id',
             'to_warehouse_id' => 'required|uuid|exists:warehouses,id|different:from_warehouse_id',
             'transfer_date' => 'required|date',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
+            'items.*.id' => 'nullable|uuid',
             'items.*.product_id' => 'required|uuid|exists:products,id',
             'items.*.size' => 'required|string',
             'items.*.pairs_count' => 'required|integer|min:1',
@@ -36,6 +38,7 @@ class TransferController extends Controller
 
         return DB::transaction(function () use ($data) {
             $transfer = Transfer::create([
+                'id' => $data['id'] ?? null,
                 'from_warehouse_id' => $data['from_warehouse_id'],
                 'to_warehouse_id' => $data['to_warehouse_id'],
                 'transfer_date' => $data['transfer_date'],
@@ -44,6 +47,7 @@ class TransferController extends Controller
 
             foreach ($data['items'] as $itemData) {
                 TransferItem::create([
+                    'id' => $itemData['id'] ?? null,
                     'transfer_id' => $transfer->id,
                     'product_id' => $itemData['product_id'],
                     'size' => $itemData['size'],

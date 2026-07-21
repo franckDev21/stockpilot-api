@@ -12,7 +12,7 @@ class Supplier extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'name', 'country', 'city', 'phone', 'email', 'whatsapp', 'address', 'notes',
+        'id', 'name', 'country', 'city', 'phone', 'email', 'whatsapp', 'address', 'notes',
     ];
 
     public function purchaseOrders(): HasMany

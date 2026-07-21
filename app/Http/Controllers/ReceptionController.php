@@ -46,17 +46,20 @@ class ReceptionController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
+            'id' => 'nullable|uuid',
             'order_id' => 'required|uuid|exists:purchase_orders,id',
             'warehouse_id' => 'required|uuid|exists:warehouses,id',
             'reception_date' => 'required|date',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
+            'items.*.id' => 'nullable|uuid',
             'items.*.order_item_id' => 'required|uuid|exists:purchase_order_items,id',
             'items.*.cartons_received' => 'required|integer|min:1',
         ]);
 
         return DB::transaction(function () use ($data) {
             $reception = Reception::create([
+                'id' => $data['id'] ?? null,
                 'order_id' => $data['order_id'],
                 'warehouse_id' => $data['warehouse_id'],
                 'reception_date' => $data['reception_date'],
@@ -65,6 +68,7 @@ class ReceptionController extends Controller
 
             foreach ($data['items'] as $itemData) {
                 ReceptionItem::create([
+                    'id' => $itemData['id'] ?? null,
                     'reception_id' => $reception->id,
                     'order_item_id' => $itemData['order_item_id'],
                     'cartons_received' => $itemData['cartons_received'],

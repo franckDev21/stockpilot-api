@@ -94,12 +94,14 @@ class PurchaseOrderController extends Controller
             'simulated_sale_price_per_carton_fcfa' => 'nullable|integer|min:0',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
+            'items.*.id' => 'nullable|uuid',
             'items.*.product_id' => 'required|uuid|exists:products,id',
             'items.*.cartons_ordered' => 'required|integer|min:1',
             'items.*.pairs_per_carton' => 'required|integer|min:1',
             'items.*.unit_cost_per_carton_fcfa' => 'required|integer|min:0',
             'items.*.notes' => 'nullable|string',
             'items.*.sizes' => 'sometimes|array',
+            'items.*.sizes.*.id' => 'nullable|uuid',
             'items.*.sizes.*.size' => 'required_with:items.*.sizes|string',
             'items.*.sizes.*.pairs_count' => 'required_with:items.*.sizes|integer|min:1',
         ]);
@@ -130,6 +132,7 @@ class PurchaseOrderController extends Controller
 
             foreach ($data['items'] as $itemData) {
                 $item = PurchaseOrderItem::create([
+                    'id' => $itemData['id'] ?? null,
                     'order_id' => $order->id,
                     'product_id' => $itemData['product_id'],
                     'cartons_ordered' => $itemData['cartons_ordered'],
@@ -140,6 +143,7 @@ class PurchaseOrderController extends Controller
 
                 foreach ($itemData['sizes'] ?? [] as $sizeData) {
                     CartonSizeComposition::create([
+                        'id' => $sizeData['id'] ?? null,
                         'order_item_id' => $item->id,
                         'size' => $sizeData['size'],
                         'pairs_count' => $sizeData['pairs_count'],
@@ -194,6 +198,7 @@ class PurchaseOrderController extends Controller
     public function addPayment(Request $request, PurchaseOrder $purchaseOrder): JsonResponse
     {
         $data = $request->validate([
+            'id' => 'nullable|uuid',
             'amount_fcfa' => 'required|integer|min:1',
             'payment_date' => 'required|date',
             'type' => 'required|in:deposit,balance,full',
@@ -201,8 +206,12 @@ class PurchaseOrderController extends Controller
         ]);
 
         $payment = OrderPayment::create([
+            'id' => $data['id'] ?? null,
             'order_id' => $purchaseOrder->id,
-            ...$data,
+            'amount_fcfa' => $data['amount_fcfa'],
+            'payment_date' => $data['payment_date'],
+            'type' => $data['type'],
+            'notes' => $data['notes'] ?? null,
         ]);
 
         return response()->json($payment, 201);

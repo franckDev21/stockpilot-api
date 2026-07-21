@@ -13,7 +13,7 @@ class PurchaseOrder extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'reference', 'supplier_id', 'order_date', 'expected_delivery_date',
+        'id', 'reference', 'supplier_id', 'order_date', 'expected_delivery_date',
         'status', 'product_cost_fcfa', 'freight_cost_fcfa', 'customs_cost_fcfa',
         'other_costs_fcfa', 'total_cost_fcfa', 'simulated_sale_price_per_carton_fcfa', 'notes',
     ];

@@ -1,0 +1,67 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\ReceptionController;
+use App\Http\Controllers\StatsController;
+use App\Http\Controllers\StockController;
+use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\TransferController;
+use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\ProductController;
+use Illuminate\Support\Facades\Route;
+
+// ─── Auth (public) ────────────────────────────────────────────────────────────
+Route::post('/auth/login', [AuthController::class, 'login']);
+
+// ─── Protected routes ─────────────────────────────────────────────────────────
+Route::middleware('auth:sanctum')->group(function () {
+
+    // Auth
+    Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    // Warehouses
+    Route::apiResource('warehouses', WarehouseController::class);
+
+    // Products
+    Route::get('/products/{product}/stock', [ProductController::class, 'stock']);
+    Route::get('/products/{product}/carton-stats', [ProductController::class, 'cartonStats']);
+    Route::apiResource('products', ProductController::class);
+
+    // Suppliers
+    Route::apiResource('suppliers', SupplierController::class);
+
+    // Customers
+    Route::get('/customers/{customer}/balance', [CustomerController::class, 'balance']);
+    Route::apiResource('customers', CustomerController::class);
+
+    // Purchase Orders
+    Route::get('/purchase-orders/enriched', [PurchaseOrderController::class, 'enriched']);
+    Route::post('/purchase-orders/simulate-profit', [PurchaseOrderController::class, 'simulateProfit']);
+    Route::post('/purchase-orders/{purchaseOrder}/payments', [PurchaseOrderController::class, 'addPayment']);
+    Route::delete('/purchase-orders/payments/{paymentId}', [PurchaseOrderController::class, 'deletePayment']);
+    Route::apiResource('purchase-orders', PurchaseOrderController::class);
+
+    // Receptions
+    Route::get('/receptions/enriched', [ReceptionController::class, 'enriched']);
+    Route::apiResource('receptions', ReceptionController::class)->only(['index', 'show', 'store']);
+
+    // Transfers
+    Route::apiResource('transfers', TransferController::class)->only(['index', 'show', 'store']);
+
+    // Stock
+    Route::get('/stock/current', [StockController::class, 'current']);
+    Route::get('/stock/movements', [StockController::class, 'movements']);
+    Route::get('/stock/low', [StockController::class, 'low']);
+
+    // Stats
+    Route::get('/stats/dashboard', [StatsController::class, 'dashboard']);
+    Route::get('/stats/supplier-payables', [StatsController::class, 'supplierPayables']);
+    Route::get('/stats/top-products', [StatsController::class, 'topProducts']);
+    Route::get('/stats/stock-forecast', [StatsController::class, 'stockForecast']);
+
+    // Health
+    Route::get('/health', fn () => response()->json(['status' => 'ok', 'timestamp' => now()->toIso8601String()]));
+});

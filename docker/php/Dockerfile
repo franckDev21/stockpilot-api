@@ -39,5 +39,8 @@ RUN chown -R www-data:www-data /var/www/html \
 # Install dependencies
 RUN composer install --no-dev --optimize-autoloader --no-interaction
 
+# Fix storage permissions
+RUN chmod -R 777 /var/www/html/storage /var/www/html/bootstrap/cache
+
 EXPOSE 9000
 CMD ["php-fpm"]

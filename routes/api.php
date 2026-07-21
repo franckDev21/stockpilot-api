@@ -12,8 +12,9 @@ use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
-// ─── Auth (public) ────────────────────────────────────────────────────────────
+// ─── Public routes ────────────────────────────────────────────────────────────
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::get('/health', fn () => response()->json(['status' => 'ok', 'timestamp' => now()->toIso8601String()]));
 
 // ─── Protected routes ─────────────────────────────────────────────────────────
 Route::middleware('auth:sanctum')->group(function () {
@@ -62,6 +63,4 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/stats/top-products', [StatsController::class, 'topProducts']);
     Route::get('/stats/stock-forecast', [StatsController::class, 'stockForecast']);
 
-    // Health
-    Route::get('/health', fn () => response()->json(['status' => 'ok', 'timestamp' => now()->toIso8601String()]));
 });

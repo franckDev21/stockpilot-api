@@ -9,7 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: PHP 8.3 Tests
+    name: PHP 8.4 Tests
 
     services:
       postgres:
@@ -45,7 +45,7 @@ jobs:
           restore-keys: composer-
 
       - name: Install dependencies
-        run: composer install --no-dev --optimize-autoloader --no-interaction
+        run: composer install --optimize-autoloader --no-interaction
 
       - name: Copy .env
         run: cp .env.example .env

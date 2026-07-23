@@ -47,7 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Receptions
     Route::get('/receptions/enriched', [ReceptionController::class, 'enriched']);
-    Route::apiResource('receptions', ReceptionController::class)->only(['index', 'show', 'store']);
+    Route::apiResource('receptions', ReceptionController::class)->only(['index', 'show', 'store', 'update']);
 
     // Transfers
     Route::apiResource('transfers', TransferController::class)->only(['index', 'show', 'store']);

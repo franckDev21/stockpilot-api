@@ -71,6 +71,7 @@ class PurchaseOrderController extends Controller
                     'payment_date' => $p->payment_date?->format('Y-m-d'),
                     'type' => $p->type,
                     'notes' => $p->notes,
+                    'payment_group_id' => $p->payment_group_id,
                     'created_at' => $p->created_at,
                 ]),
             ];
@@ -203,6 +204,7 @@ class PurchaseOrderController extends Controller
             'payment_date' => 'required|date',
             'type' => 'required|in:deposit,balance,full',
             'notes' => 'nullable|string',
+            'payment_group_id' => 'nullable|uuid',
         ]);
 
         $payment = OrderPayment::create([
@@ -212,6 +214,7 @@ class PurchaseOrderController extends Controller
             'payment_date' => $data['payment_date'],
             'type' => $data['type'],
             'notes' => $data['notes'] ?? null,
+            'payment_group_id' => $data['payment_group_id'] ?? null,
         ]);
 
         return response()->json($payment, 201);

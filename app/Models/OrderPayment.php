@@ -10,7 +10,7 @@ class OrderPayment extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['id', 'order_id', 'amount_fcfa', 'payment_date', 'type', 'notes'];
+    protected $fillable = ['id', 'order_id', 'amount_fcfa', 'payment_date', 'type', 'notes', 'payment_group_id'];
 
     protected $casts = [
         'amount_fcfa' => 'integer',

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DatabaseBackupController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReceptionController;
 use App\Http\Controllers\SaleController;
@@ -59,6 +60,12 @@ Route::middleware(['auth:sanctum', EnforceTokenAbilities::class])->group(functio
 
     // Transfers
     Route::apiResource('transfers', TransferController::class)->only(['index', 'show', 'store']);
+
+    // Envoi de la base d'un poste (fusion multi-postes)
+    Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download']);
+    Route::apiResource('backups', DatabaseBackupController::class)
+        ->parameters(['backups' => 'databaseBackup'])
+        ->only(['index', 'store', 'destroy']);
 
     // Sales
     Route::post('/sales/{sale}/payments', [SaleController::class, 'addPayment']);

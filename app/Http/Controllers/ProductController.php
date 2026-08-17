@@ -12,7 +12,9 @@ class ProductController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(Product::all());
+        // withTrashed : sans les tombstones, une suppression faite sur un poste
+        // resterait invisible pour l'autre, qui garderait la ligne indéfiniment.
+        return response()->json(Product::withTrashed()->get());
     }
 
     public function store(Request $request): JsonResponse

@@ -10,7 +10,9 @@ class CustomerController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(Customer::all());
+        // withTrashed : sans les tombstones, une suppression faite sur un poste
+        // resterait invisible pour l'autre, qui garderait la ligne indéfiniment.
+        return response()->json(Customer::withTrashed()->get());
     }
 
     public function store(Request $request): JsonResponse

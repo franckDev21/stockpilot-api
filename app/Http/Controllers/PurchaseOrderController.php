@@ -15,7 +15,11 @@ class PurchaseOrderController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(PurchaseOrder::with(['items', 'payments'])->get());
+        // withTrashed : sans les tombstones, une suppression faite sur un poste
+        // resterait invisible pour l'autre, qui garderait la commande indéfiniment.
+        // (Les paiements, eux, sont supprimés en dur côté API : leur absence de la
+        // liste EST la suppression — voir syncOrderPayments côté desktop.)
+        return response()->json(PurchaseOrder::withTrashed()->with(['items', 'payments'])->get());
     }
 
     public function enriched(): JsonResponse

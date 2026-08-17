@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReceptionController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SupplierController;
@@ -58,6 +59,11 @@ Route::middleware(['auth:sanctum', EnforceTokenAbilities::class])->group(functio
 
     // Transfers
     Route::apiResource('transfers', TransferController::class)->only(['index', 'show', 'store']);
+
+    // Sales
+    Route::post('/sales/{sale}/payments', [SaleController::class, 'addPayment']);
+    Route::delete('/sales/payments/{paymentId}', [SaleController::class, 'deletePayment']);
+    Route::apiResource('sales', SaleController::class);
 
     // Stock
     Route::get('/stock/current', [StockController::class, 'current']);

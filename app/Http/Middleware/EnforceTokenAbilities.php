@@ -70,6 +70,21 @@ class EnforceTokenAbilities
             return 'backups:upload';
         }
 
+        // Le bouton « Envoyer mes donnees » : le poste DEPOSE tout ce qu'il a et
+        // ne lit rien. L'ability reste donc etroite — un jeton 'sync:push' est
+        // refuse sur toutes les autres routes, y compris les lectures, ce qui
+        // evite qu'un jeton extrait de l'executable donne acces aux donnees.
+        if ($request->isMethod('POST') && $request->is('api/v1/sync/push')) {
+            return 'sync:push';
+        }
+
+        // Le pendant en lecture : ce que le poste doit rapatrier pour se mettre a
+        // jour. Etroit lui aussi — un jeton 'sync:pull' ne peut RIEN ecrire, et ne
+        // lit que ce bundle, pas les bases deposees par les autres postes.
+        if ($request->isMethod('GET') && $request->is('api/v1/sync/pull')) {
+            return 'sync:pull';
+        }
+
         return null;
     }
 }

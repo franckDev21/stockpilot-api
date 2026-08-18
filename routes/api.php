@@ -9,6 +9,8 @@ use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SyncPullController;
+use App\Http\Controllers\SyncPushController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\ProductController;
@@ -60,6 +62,10 @@ Route::middleware(['auth:sanctum', EnforceTokenAbilities::class])->group(functio
 
     // Transfers
     Route::apiResource('transfers', TransferController::class)->only(['index', 'show', 'store']);
+
+    // Envoi des donnees d'un poste (bouton « Envoyer mes donnees »)
+    Route::post('/sync/push', [SyncPushController::class, 'push']);
+    Route::get('/sync/pull', [SyncPullController::class, 'pull']);
 
     // Envoi de la base d'un poste (fusion multi-postes)
     Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download']);

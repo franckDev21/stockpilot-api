@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\DatabaseBackup;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TokenAbilitiesTest extends TestCase
@@ -63,6 +67,66 @@ class TokenAbilitiesTest extends TestCase
             ->assertSuccessful();
 
         $this->assertDatabaseHas('warehouses', ['name' => 'Boutique Test']);
+    }
+
+    // ── Jeton etroit embarque dans l'app de bureau ───────────────────────────
+    // Il voyage dans l'executable distribue : ce qu'il NE peut PAS faire compte
+    // autant que ce qu'il peut faire.
+
+    public function test_an_upload_token_can_deposit_a_database(): void
+    {
+        Storage::fake('local');
+
+        $reponse = $this->postJson('/api/v1/backups', [
+            'poste_label' => 'bureau',
+            'app_version' => '1.6.0',
+            'database'    => UploadedFile::fake()->createWithContent(
+                'bureau.db', "SQLite format 3\0" . str_repeat('x', 512),
+            ),
+        ], $this->auth($this->tokenFor(['backups:upload'])));
+
+        $reponse->assertCreated();
+        $this->assertDatabaseHas('database_backups', ['poste_label' => 'bureau']);
+    }
+
+    public function test_an_upload_token_cannot_write_anything_else(): void
+    {
+        $token = $this->tokenFor(['backups:upload']);
+        $warehouse = Warehouse::create(['name' => 'Entrepot Intact 2', 'type' => 'warehouse']);
+
+        $this->postJson('/api/v1/warehouses', ['name' => 'Pwned', 'type' => 'boutique'], $this->auth($token))
+            ->assertForbidden();
+        $this->postJson('/api/v1/products', ['name' => 'Pwned'], $this->auth($token))
+            ->assertForbidden();
+        $this->deleteJson("/api/v1/warehouses/{$warehouse->id}", [], $this->auth($token))
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('warehouses', ['name' => 'Pwned']);
+    }
+
+    public function test_an_upload_token_cannot_read_or_delete_deposited_databases(): void
+    {
+        // Le point sensible : les bases deposees contiennent les donnees des
+        // autres postes. Le jeton d'envoi ne doit pas pouvoir les lister,
+        // les telecharger ni les effacer.
+        $token = $this->tokenFor(['backups:upload']);
+
+        // Une VRAIE ligne, comme plus haut : le route model binding s'execute
+        // avant ce middleware, donc un UUID au hasard donnerait 404 et ne
+        // prouverait rien.
+        $depot = DatabaseBackup::create([
+            'id'          => (string) Str::uuid(),
+            'poste_label' => 'poste-voisin',
+            'stored_path' => 'backups/poste-voisin.db',
+            'size_bytes'  => 1024,
+            'sha256'      => str_repeat('a', 64),
+        ]);
+
+        $this->getJson('/api/v1/backups', $this->auth($token))->assertForbidden();
+        $this->getJson("/api/v1/backups/{$depot->id}/download", $this->auth($token))->assertForbidden();
+        $this->deleteJson("/api/v1/backups/{$depot->id}", [], $this->auth($token))->assertForbidden();
+
+        $this->assertDatabaseHas('database_backups', ['id' => $depot->id]);
     }
 
     public function test_an_unauthenticated_request_is_still_rejected(): void

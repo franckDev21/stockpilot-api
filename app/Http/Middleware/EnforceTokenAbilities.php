@@ -35,6 +35,17 @@ class EnforceTokenAbilities
             return $next($request);
         }
 
+        // Certaines routes acceptent un jeton volontairement etroit, qui ne doit
+        // RIEN pouvoir faire d'autre. L'application de bureau en embarque un pour
+        // le bouton « Envoyer au serveur » : comme il voyage dans l'executable
+        // distribue, lui donner l'ability large 'write' reviendrait a diffuser un
+        // droit d'ecriture sur toute l'API.
+        $scoped = self::scopedAbility($request);
+
+        if ($scoped !== null && $token->can($scoped)) {
+            return $next($request);
+        }
+
         $required = in_array($request->method(), self::READ_METHODS, true) ? 'read' : 'write';
 
         if (! $token->can($required)) {
@@ -44,5 +55,21 @@ class EnforceTokenAbilities
         }
 
         return $next($request);
+    }
+
+    /**
+     * L'ability etroite qui suffit a cette requete precise, s'il en existe une.
+     *
+     * Volontairement limite au depot d'une base : un jeton 'backups:upload' est
+     * refuse partout ailleurs, y compris sur la liste et le telechargement des
+     * bases deja deposees (qui restent des lectures exigeant 'read').
+     */
+    private static function scopedAbility(Request $request): ?string
+    {
+        if ($request->isMethod('POST') && $request->is('api/v1/backups')) {
+            return 'backups:upload';
+        }
+
+        return null;
     }
 }

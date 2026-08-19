@@ -85,6 +85,13 @@ class EnforceTokenAbilities
             return 'sync:pull';
         }
 
+        // « Verifier la synchronisation » : strictement moins que le pull (des
+        // identifiants, des horodatages, des comptes -- aucun contenu), donc la
+        // meme ability de lecture suffit et aucune n'est ajoutee.
+        if ($request->isMethod('GET') && $request->is('api/v1/sync/inventory')) {
+            return 'sync:pull';
+        }
+
         return null;
     }
 }

@@ -261,6 +261,40 @@ class SyncPushTest extends TestCase
         $this->assertDatabaseHas('purchase_order_items', ['id' => $ids['item2']]);
     }
 
+
+    public function test_l_inventaire_dit_ce_que_le_serveur_a_vraiment(): void
+    {
+        $ids = $this->idsCommande();
+        $this->postJson('/api/v1/sync/push', $this->jeuCommande($ids), $this->token())->assertOk();
+
+        $res = $this->getJson('/api/v1/sync/inventory', $this->token())->assertOk();
+
+        $commande = collect($res->json('purchaseOrders'))->firstWhere('id', $ids['order']);
+        // Les comptes d'enfants sont le coeur du controle : une commande arrivee
+        // sans son detail doit se voir, alors qu'une comparaison des seuls
+        // identifiants la donnerait pour identique.
+        $this->assertSame(2, $commande['items']);
+        $this->assertSame(3, $commande['sizes']);
+
+        $arrivage = collect($res->json('receptions'))->firstWhere('id', $ids['reception']);
+        $this->assertSame(1, $arrivage['items']);
+
+        // Aucun contenu ne sort par cette porte.
+        $this->assertArrayNotHasKey('reference', $commande);
+    }
+
+    public function test_l_inventaire_ne_s_ouvre_pas_a_un_jeton_d_envoi(): void
+    {
+        // Deux requetes dans un meme test partagent le garde d'authentification
+        // deja resolu : le jeton de la premiere resterait en place. D'ou deux tests.
+        $this->getJson('/api/v1/sync/inventory', $this->token(['sync:push']))->assertForbidden();
+    }
+
+    public function test_l_inventaire_s_ouvre_au_jeton_de_lecture(): void
+    {
+        $this->getJson('/api/v1/sync/inventory', $this->token(['sync:pull']))->assertOk();
+    }
+
     public function test_un_poste_depose_ses_donnees_sans_se_connecter(): void
     {
         $ids = $this->ids();

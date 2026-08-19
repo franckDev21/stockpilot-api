@@ -9,6 +9,7 @@ use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SyncInventoryController;
 use App\Http\Controllers\SyncPullController;
 use App\Http\Controllers\SyncPushController;
 use App\Http\Controllers\TransferController;
@@ -66,6 +67,8 @@ Route::middleware(['auth:sanctum', EnforceTokenAbilities::class])->group(functio
     // Envoi des donnees d'un poste (bouton « Envoyer mes donnees »)
     Route::post('/sync/push', [SyncPushController::class, 'push']);
     Route::get('/sync/pull', [SyncPullController::class, 'pull']);
+    // « Vérifier la synchronisation » : l'etat de reference, en leger.
+    Route::get('/sync/inventory', [SyncInventoryController::class, 'inventory']);
 
     // Envoi de la base d'un poste (fusion multi-postes)
     Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download']);

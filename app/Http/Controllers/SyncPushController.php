@@ -172,6 +172,16 @@ class SyncPushController extends Controller
                     if ($gagne && array_key_exists('size_compositions', $item)) {
                         CartonSizeComposition::where('order_item_id', $item['id'])->delete();
                     }
+
+                    // Poste qui n'a pas gagne : ses pointures portent d'autres
+                    // UUID que celles deja en place et viendraient S'AJOUTER --
+                    // une ligne se retrouverait avec deux jeux de pointures, donc
+                    // un stock double a la reception. On ne les accepte que si la
+                    // ligne n'en a aucune (rattrapage d'un detail jamais monte).
+                    if (! $gagne && CartonSizeComposition::where('order_item_id', $item['id'])->exists()) {
+                        continue;
+                    }
+
                     foreach ($item['size_compositions'] ?? [] as $size) {
                         $this->insertChild(CartonSizeComposition::class, $size, [
                             'order_item_id' => $item['id'],

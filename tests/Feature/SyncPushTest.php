@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CartonSizeComposition;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\Sale;
@@ -80,6 +81,184 @@ class SyncPushTest extends TestCase
             'saleItem' => (string) Str::uuid(),
             'salePayment' => (string) Str::uuid(),
         ];
+    }
+
+
+    /**
+     * Un jeu « commande fournisseur » complet : fournisseur -> commande a deux
+     * lignes, chacune avec ses pointures -> arrivage qui entre le stock.
+     *
+     * C'est le chemin du bug du 19/08 : la commande arrivait sur l'autre poste
+     * sans ses details, et le stock rejoue depuis un arrivage corrige restait
+     * celui d'avant la correction.
+     */
+    private function jeuCommande(array $ids, string $updatedAt = '2026-08-19 09:00:00', int $cartonsLigne1 = 10, bool $avecLigne2 = true, int $cartonsRecus = 10): array
+    {
+        $ligne1 = [
+            'id' => $ids['item1'], 'product_id' => $ids['product'],
+            'cartons_ordered' => $cartonsLigne1, 'pairs_per_carton' => 12,
+            'unit_cost_per_carton_fcfa' => 60000, 'notes' => null,
+            'created_at' => $updatedAt, 'updated_at' => $updatedAt,
+            'size_compositions' => [
+                ['id' => $ids['size1'], 'size' => '42', 'pairs_count' => 7],
+                ['id' => $ids['size2'], 'size' => '43', 'pairs_count' => 5],
+            ],
+        ];
+        $ligne2 = [
+            'id' => $ids['item2'], 'product_id' => $ids['product'],
+            'cartons_ordered' => 4, 'pairs_per_carton' => 12,
+            'unit_cost_per_carton_fcfa' => 50000, 'notes' => null,
+            'created_at' => $updatedAt, 'updated_at' => $updatedAt,
+            'size_compositions' => [
+                ['id' => $ids['size3'], 'size' => '44', 'pairs_count' => 12],
+            ],
+        ];
+
+        return [
+            'warehouses' => [[
+                'id' => $ids['warehouse'], 'name' => 'Depot A', 'type' => 'warehouse',
+                'address' => null, 'is_default' => true,
+                'created_at' => $updatedAt, 'updated_at' => $updatedAt, 'deleted_at' => null,
+            ]],
+            'suppliers' => [[
+                'id' => $ids['supplier'], 'name' => 'Fournisseur Chine', 'country' => 'CN',
+                'city' => null, 'phone' => null, 'email' => null, 'whatsapp' => null,
+                'address' => null, 'notes' => null,
+                'created_at' => $updatedAt, 'updated_at' => $updatedAt, 'deleted_at' => null,
+            ]],
+            'products' => [[
+                'id' => $ids['product'], 'reference' => 'REF-100', 'name' => 'Gucci',
+                'brand' => null, 'category' => null, 'description' => null, 'image_data' => null,
+                'pairs_per_carton' => 12, 'alert_threshold' => 2, 'selling_price_per_carton' => 120000,
+                'created_at' => $updatedAt, 'updated_at' => $updatedAt, 'deleted_at' => null,
+            ]],
+            'purchase_orders' => [[
+                'id' => $ids['order'], 'reference' => 'CMD-001', 'supplier_id' => $ids['supplier'],
+                'order_date' => '2026-08-19', 'expected_delivery_date' => null, 'status' => 'draft',
+                'product_cost_fcfa' => 600000, 'freight_cost_fcfa' => 0, 'customs_cost_fcfa' => 0,
+                'other_costs_fcfa' => 0, 'total_cost_fcfa' => 600000,
+                'simulated_sale_price_per_carton_fcfa' => 0, 'notes' => null,
+                'created_at' => $updatedAt, 'updated_at' => $updatedAt, 'deleted_at' => null,
+                'items' => $avecLigne2 ? [$ligne1, $ligne2] : [$ligne1],
+                'payments' => [],
+            ]],
+            'receptions' => [[
+                'id' => $ids['reception'], 'order_id' => $ids['order'],
+                'warehouse_id' => $ids['warehouse'], 'reception_date' => '2026-08-19', 'notes' => null,
+                'created_at' => $updatedAt, 'updated_at' => $updatedAt, 'deleted_at' => null,
+                'items' => [[
+                    'id' => $ids['receptionItem'], 'order_item_id' => $ids['item1'],
+                    'cartons_received' => $cartonsRecus,
+                    'created_at' => $updatedAt, 'updated_at' => $updatedAt,
+                ]],
+            ]],
+        ];
+    }
+
+    private function idsCommande(): array
+    {
+        $ids = [];
+        foreach (['warehouse', 'supplier', 'product', 'order', 'item1', 'item2',
+                  'size1', 'size2', 'size3', 'reception', 'receptionItem'] as $cle) {
+            $ids[$cle] = (string) Str::uuid();
+        }
+
+        return $ids;
+    }
+
+    public function test_les_pointures_d_une_commande_montent_avec_elle(): void
+    {
+        $ids = $this->idsCommande();
+
+        $this->postJson('/api/v1/sync/push', $this->jeuCommande($ids), $this->token())
+            ->assertOk()->assertJsonPath('rejectedCount', 0);
+
+        // Sans pointures, l'arrivage n'entre aucun stock : c'est d'elles que la
+        // quantite est deduite.
+        $this->assertDatabaseHas('carton_size_compositions', [
+            'id' => $ids['size1'], 'order_item_id' => $ids['item1'], 'size' => '42', 'pairs_count' => 7,
+        ]);
+        $this->assertSame(3, CartonSizeComposition::count());
+    }
+
+    public function test_une_commande_modifiee_sur_un_poste_met_le_detail_a_jour(): void
+    {
+        $ids = $this->idsCommande();
+        $this->postJson('/api/v1/sync/push', $this->jeuCommande($ids), $this->token())->assertOk();
+
+        // Le poste modifie la commande : la 1re ligne passe a 25 cartons, la 2e
+        // est retiree, et les pointures sont recreees avec de NOUVEAUX uuid --
+        // c'est ce que fait `PurchaseOrderService.update()`.
+        $modifie = $this->jeuCommande($ids, '2026-08-19 11:00:00', cartonsLigne1: 25, avecLigne2: false);
+        $modifie['purchase_orders'][0]['items'][0]['size_compositions'] = [
+            ['id' => (string) Str::uuid(), 'size' => '42', 'pairs_count' => 9],
+        ];
+        unset($modifie['receptions']);
+
+        $this->postJson('/api/v1/sync/push', $modifie, $this->token())
+            ->assertOk()->assertJsonPath('rejectedCount', 0);
+
+        // La ligne est mise a jour...
+        $this->assertDatabaseHas('purchase_order_items', ['id' => $ids['item1'], 'cartons_ordered' => 25]);
+        // ...celle retiree sur le poste disparait ici aussi...
+        $this->assertDatabaseMissing('purchase_order_items', ['id' => $ids['item2']]);
+        // ...et les pointures sont remplacees en bloc, pas empilees.
+        $this->assertSame(1, CartonSizeComposition::count());
+        $this->assertDatabaseHas('carton_size_compositions', ['size' => '42', 'pairs_count' => 9]);
+    }
+
+    public function test_une_ligne_deja_receptionnee_n_est_jamais_supprimee(): void
+    {
+        $ids = $this->idsCommande();
+        $this->postJson('/api/v1/sync/push', $this->jeuCommande($ids), $this->token())->assertOk();
+
+        // Le poste renvoie la commande sans sa 1re ligne -- or l'arrivage deja
+        // enregistre ici y pointe et le stock en depend.
+        $sansLigne1 = $this->jeuCommande($ids, '2026-08-19 12:00:00');
+        $sansLigne1['purchase_orders'][0]['items'] = [$sansLigne1['purchase_orders'][0]['items'][1]];
+        unset($sansLigne1['receptions']);
+
+        $res = $this->postJson('/api/v1/sync/push', $sansLigne1, $this->token())->assertOk();
+
+        $this->assertDatabaseHas('purchase_order_items', ['id' => $ids['item1']]);
+        $this->assertSame(1, $res->json('rejectedCount'));
+    }
+
+    public function test_un_arrivage_corrige_recalcule_le_stock(): void
+    {
+        $ids = $this->idsCommande();
+        $this->postJson('/api/v1/sync/push', $this->jeuCommande($ids), $this->token())->assertOk();
+
+        // 10 cartons x 7 paires en pointure 42
+        $this->assertSame(70, (int) StockMovement::where('size', '42')->sum('quantity'));
+        $this->assertSame(2, StockMovement::where('reference_id', $ids['reception'])->count());
+
+        // Le poste corrige l'arrivage : 6 cartons au lieu de 10.
+        $corrige = $this->jeuCommande($ids, '2026-08-19 14:00:00', cartonsRecus: 6);
+        $corrige['receptions'][0]['updated_at'] = '2026-08-19 14:00:00';
+
+        $this->postJson('/api/v1/sync/push', $corrige, $this->token())
+            ->assertOk()->assertJsonPath('rejectedCount', 0);
+
+        // Le stock suit la correction au lieu de rester sur la premiere version.
+        $this->assertSame(42, (int) StockMovement::where('size', '42')->sum('quantity'));
+        $this->assertSame(2, StockMovement::where('reference_id', $ids['reception'])->count());
+    }
+
+    public function test_un_poste_en_retard_n_efface_pas_le_detail_d_un_plus_recent(): void
+    {
+        $ids = $this->idsCommande();
+
+        // Poste A, a jour : deux lignes.
+        $this->postJson('/api/v1/sync/push', $this->jeuCommande($ids, '2026-08-19 15:00:00'), $this->token())->assertOk();
+
+        // Poste B, en retard : il ne connait que la premiere ligne.
+        $enRetard = $this->jeuCommande($ids, '2026-08-19 08:00:00', avecLigne2: false);
+        unset($enRetard['receptions']);
+        $this->postJson('/api/v1/sync/push', $enRetard, $this->token())->assertOk();
+
+        // La ligne que B ignore doit survivre : il n'a pas gagne l'arbitrage.
+        $this->assertDatabaseHas('purchase_order_items', ['id' => $ids['item2']]);
     }
 
     public function test_un_poste_depose_ses_donnees_sans_se_connecter(): void

@@ -143,16 +143,57 @@ class SyncPushController extends Controller
                 'reference', 'supplier_id', 'order_date', 'expected_delivery_date', 'status',
                 'product_cost_fcfa', 'freight_cost_fcfa', 'customs_cost_fcfa', 'other_costs_fcfa',
                 'total_cost_fcfa', 'simulated_sale_price_per_carton_fcfa', 'notes',
-            ], function (PurchaseOrder $order) use ($row): void {
-                foreach ($row['items'] ?? [] as $item) {
-                    $this->insertChild(PurchaseOrderItem::class, $item, [
-                        'order_id' => $order->id,
-                    ], ['product_id', 'cartons_ordered', 'pairs_per_carton', 'unit_cost_per_carton_fcfa', 'notes']);
+            ], function (PurchaseOrder $order, bool $gagne) use ($row): void {
+                // Les lignes d'une commande NE SONT PAS immuables : l'ecran de
+                // modification en ajoute, en retire, et recree TOUTES les
+                // pointures avec de nouveaux UUID. Se contenter d'inserer ce qui
+                // manque (le comportement d'avant le 19/08) laissait le serveur
+                // -- et donc l'autre poste -- sur le detail d'origine : la
+                // commande arrivait sans ses details.
+                $champsLigne = ['product_id', 'cartons_ordered', 'pairs_per_carton', 'unit_cost_per_carton_fcfa', 'notes'];
+                $envoyees = [];
 
+                foreach ($row['items'] ?? [] as $item) {
+                    if (! is_array($item) || ! isset($item['id']) || ! is_string($item['id'])) {
+                        continue;
+                    }
+                    $envoyees[] = $item['id'];
+
+                    if ($gagne) {
+                        $this->upsertChild(PurchaseOrderItem::class, $item, ['order_id' => $order->id], $champsLigne);
+                    } else {
+                        $this->insertChild(PurchaseOrderItem::class, $item, ['order_id' => $order->id], $champsLigne);
+                    }
+
+                    // Les pointures n'ont pas d'identite stable : on les remplace
+                    // en bloc, comme le fait le poste. Seulement si le poste les a
+                    // effectivement envoyees -- une cle absente veut dire « je n'en
+                    // sais rien », pas « il n'y en a plus ».
+                    if ($gagne && array_key_exists('size_compositions', $item)) {
+                        CartonSizeComposition::where('order_item_id', $item['id'])->delete();
+                    }
                     foreach ($item['size_compositions'] ?? [] as $size) {
                         $this->insertChild(CartonSizeComposition::class, $size, [
                             'order_item_id' => $item['id'],
                         ], ['size', 'pairs_count'], withTimestamps: false);
+                    }
+                }
+
+                if ($gagne && array_key_exists('items', $row)) {
+                    $retirees = PurchaseOrderItem::where('order_id', $order->id)
+                        ->whereNotIn('id', $envoyees)->get();
+
+                    foreach ($retirees as $ligne) {
+                        // Une ligne deja receptionnee ici porte le stock : la
+                        // supprimer casserait la cle etrangere et l'historique.
+                        if (ReceptionItem::where('order_item_id', $ligne->id)->exists()) {
+                            $this->reject('purchase_orders', $order->id,
+                                "ligne {$ligne->id} retiree sur le poste mais deja receptionnee ici - conservee");
+
+                            continue;
+                        }
+                        CartonSizeComposition::where('order_item_id', $ligne->id)->delete();
+                        $ligne->delete();
                     }
                 }
 
@@ -172,14 +213,64 @@ class SyncPushController extends Controller
         foreach ($rows as $row) {
             $this->upsert('receptions', Reception::class, $row, [
                 'order_id', 'warehouse_id', 'reception_date', 'notes',
-            ], function (Reception $reception) use ($row): void {
+            ], function (Reception $reception, bool $gagne) use ($row): void {
+                // Un arrivage est modifiable depuis la v1.3.0, et ses lignes
+                // pilotent le stock. Comme pour les commandes, il faut
+                // reconcilier -- pas seulement completer -- sinon le serveur
+                // garde les quantites d'avant la correction, et les rejoue.
+                $detailChange = false;
+
+                if ($gagne && array_key_exists('items', $row)) {
+                    $envoyees = [];
+                    foreach ($row['items'] as $item) {
+                        if (is_array($item) && isset($item['id']) && is_string($item['id'])) {
+                            $envoyees[] = $item['id'];
+                        }
+                    }
+
+                    foreach (ReceptionItem::where('reception_id', $reception->id)->get() as $ligne) {
+                        if (in_array($ligne->id, $envoyees, true)) {
+                            continue;
+                        }
+                        $ligne->delete();
+                        $detailChange = true;
+                    }
+                }
+
+                foreach ($row['items'] ?? [] as $item) {
+                    $avant = is_array($item) && isset($item['id']) && is_string($item['id'])
+                        ? ReceptionItem::find($item['id'])
+                        : null;
+
+                    if ($avant === null
+                        || (int) $avant->cartons_received !== (int) ($item['cartons_received'] ?? 0)
+                        || $avant->order_item_id !== ($item['order_item_id'] ?? null)) {
+                        $detailChange = true;
+                    }
+
+                    if ($gagne) {
+                        $this->upsertChild(ReceptionItem::class, $item, [
+                            'reception_id' => $reception->id,
+                        ], ['order_item_id', 'cartons_received']);
+                    } else {
+                        $this->insertChild(ReceptionItem::class, $item, [
+                            'reception_id' => $reception->id,
+                        ], ['order_item_id', 'cartons_received']);
+                    }
+                }
+
+                // Les mouvements ne voyagent jamais, ils sont rejoues ici. Si le
+                // detail a change, ceux d'avant ne valent plus rien : on les
+                // efface pour les recalculer, sinon le stock reste celui de la
+                // premiere version de l'arrivage.
+                if ($gagne && $detailChange) {
+                    StockMovement::where('reference_type', 'reception')
+                        ->where('reference_id', $reception->id)->delete();
+                }
+
                 $replay = ! $reception->deleted_at && ! $this->hasMovements($reception->id);
 
                 foreach ($row['items'] ?? [] as $item) {
-                    $this->insertChild(ReceptionItem::class, $item, [
-                        'reception_id' => $reception->id,
-                    ], ['order_item_id', 'cartons_received']);
-
                     if (! $replay) {
                         continue;
                     }
@@ -320,7 +411,11 @@ class SyncPushController extends Controller
                     // ne bouge pas l'en-tete de la vente.
                     $this->tally($entity, 'unchanged');
                     if ($children !== null) {
-                        $children($existing);
+                        // false : ce poste n'a PAS gagne l'arbitrage. Ses enfants
+                        // completent ce qui manque, mais ne remplacent rien --
+                        // sinon un poste en retard effacerait le detail qu'un
+                        // poste plus recent vient de deposer.
+                        $children($existing, false);
                     }
 
                     return;
@@ -350,7 +445,7 @@ class SyncPushController extends Controller
                 $this->tally($entity, $created ? 'created' : 'updated');
 
                 if ($children !== null) {
-                    $children($model);
+                    $children($model, true);
                 }
             });
         } catch (Throwable $e) {
@@ -359,9 +454,48 @@ class SyncPushController extends Controller
     }
 
     /**
-     * Insere un enfant s'il manque. Les enfants ne sont jamais modifies : une
-     * ligne de vente ou de commande ne change pas apres coup cote poste, et un
-     * update aveugle ecraserait un correctif fait ailleurs.
+     * Insere un enfant, ou le met a jour s'il existe deja.
+     *
+     * Reserve aux enfants d'un parent dont ce poste vient de gagner l'arbitrage
+     * (voir `upsert()`) : lignes de commande, lignes d'arrivage. Ces lignes-la
+     * sont modifiables dans l'application, et les traiter comme immuables
+     * figeait le detail au premier envoi.
+     *
+     * @param  array<string, mixed>  $forced
+     * @param  array<int, string>  $fields
+     */
+    private function upsertChild(string $modelClass, mixed $row, array $forced, array $fields): void
+    {
+        if (! is_array($row) || ! isset($row['id']) || ! is_string($row['id'])) {
+            return;
+        }
+
+        $model = $modelClass::withoutGlobalScopes()->find($row['id']);
+        if ($model === null) {
+            $this->insertChild($modelClass, $row, $forced, $fields);
+
+            return;
+        }
+
+        foreach ($fields as $field) {
+            if (array_key_exists($field, $row)) {
+                $model->{$field} = $row[$field];
+            }
+        }
+        foreach ($forced as $field => $value) {
+            $model->{$field} = $value;
+        }
+
+        $model->updated_at = $row['updated_at'] ?? now();
+        $model->timestamps = false;
+        $model->save();
+    }
+
+    /**
+     * Insere un enfant s'il manque. Sert aux enfants qui ne changent jamais
+     * (lignes de vente, reglements) et a ceux d'un parent dont ce poste n'a PAS
+     * gagne l'arbitrage : completer ce qui manque est sans danger, remplacer ne
+     * l'est pas.
      *
      * @param  array<string, mixed>  $forced
      * @param  array<int, string>  $fields
